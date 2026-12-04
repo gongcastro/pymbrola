@@ -62,23 +62,22 @@ def get_filetree(url: str) -> list[str]:
         files = [e["path"] for e in tree["tree"] if e["type"] == "blob"]
 
     except requests.RequestException as e:
-        raise MBROLAInstallException("Failed to list MBROLA voices.") from e
+        raise MBROLAInstallException(f"Failed to reach {url}.") from e
 
     return files
 
 
 def install_voice(
-    voice: str | list[str] | None = None, path: Path | None = None
-) -> bool:
+    voice: str | list[str] | None = None,
+    path: Path | None = None,
+    overwrite: bool | None = None,
+):
     """
     Download and install MBROLA voices from numediart/MBROLA-voices.
 
     voice (str | list[str] | None, optional): Voice names to install, e.g. ["es1", "de1"]. If None (default) or empty, installs every voice.
     path (Path | None, optional): Destination folder for MBROLA voices. Defaults to ~/.mbrola/voices.
-
-    Returns:
-        bool: True if voices were installed, False if the user declined to
-        replace an existing destination directory.
+    overwrite (bool | None): If True, overwrites existing files. If False, skips file downloading. If None (default), asks for user input.
 
     Examples:
         >>> install_voices("it4") # installs single voice
@@ -99,11 +98,21 @@ def install_voice(
     if not voice:
         voice = sorted({f.split("/")[1] for f in files if "/" in f})
 
-    for v in voice:  # guard against path traversal in user input
-        if not v or "/" in v or v in (".", ".."):
-            raise MBROLAInstallException(f"Invalid voice name {v!r}.")
-
     for name in voice:
+        # guard against path traversal in user input
+        if not name or "/" in name or name in (".", ".."):
+            raise MBROLAInstallException(f"Invalid voice name {name!r}.")
+
+        voice_path = path / name
+
+        if voice_path.exists() and overwrite is None:
+            msg = f"Voice {voice_path.name} already exists in {path.parent}:\n[y] overwrite, [n] skip\n"
+            user_input = str(input(msg))
+            overwrite = user_input.lower() in ["yes", "y"]
+
+        if voice_path.exists() and overwrite is False:
+            return
+
         prefix = f"data/{name}/"
         matches = [f for f in files if f.startswith(prefix)]
 
@@ -119,8 +128,6 @@ def install_voice(
             download_resource(url, path / Path(*fn[1:]))
             pb.update(1)
 
-    return True
-
 
 def install_mbrola(path: Path | str | None = None) -> None:
     """Install MBROLA.
@@ -128,7 +135,7 @@ def install_mbrola(path: Path | str | None = None) -> None:
     This function downloads and compiles MBROLA from https://github.com/numediart/MBROLA.
 
     Args:
-        path (Path | str | None, optional): Desintatino path of MBROLA installation folder. Defaults to ``~/.mbrola/``.
+        path (Path | str | None, optional): Destination path of MBROLA installation folder. Defaults to ``~/.mbrola/``.
 
     Raises:
         MBROLAInstallException: If MBROLA repository cannot be reached, if download fails, or if compilation fails.
