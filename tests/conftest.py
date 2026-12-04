@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from src.pymbrola import mbrola as mb
@@ -9,5 +11,12 @@ def mb_fix():
 
 
 @pytest.fixture(scope="session", autouse=True)
-def voices_path(tmpdir_factory):
-    return tmpdir_factory.mktemp("voices")
+def mb_path(tmpdir_factory):
+    return Path(tmpdir_factory.mktemp(".mbrola"))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def mb_voices_path(mb_path):
+    voices_path = Path(mb_path) / "Voices"
+    voices_path.mkdir(exist_ok=True, parents=True)
+    return Path(voices_path)
